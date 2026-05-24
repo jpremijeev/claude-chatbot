@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Aria Chatbot</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: system-ui, sans-serif; background: #f0f2f5; display: flex; justify-content: center; align-items: center; height: 100vh; }
+    #app { width: 420px; height: 620px; background: white; border-radius: 16px; box-shadow: 0 4px 24px rgba(0,0,0,0.1); display: flex; flex-direction: column; overflow: hidden; }
+    #header { background: #6c47ff; color: white; padding: 16px 20px; font-weight: 600; font-size: 1.1rem; }
+    #messages { flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+    .msg { max-width: 80%; padding: 10px 14px; border-radius: 14px; line-height: 1.5; font-size: 0.92rem; }
+    .user { background: #6c47ff; color: white; align-self: flex-end; border-bottom-right-radius: 4px; }
+    .assistant { background: #f0f2f5; color: #111; align-self: flex-start; border-bottom-left-radius: 4px; }
+    #input-area { display: flex; padding: 12px; border-top: 1px solid #eee; gap: 8px; }
+    #input { flex: 1; border: 1px solid #ddd; border-radius: 24px; padding: 10px 16px; font-size: 0.9rem; outline: none; }
+    #input:focus { border-color: #6c47ff; }
+    #send { background: #6c47ff; color: white; border: none; border-radius: 50%; width: 40px; height: 40px; cursor: pointer; font-size: 1.1rem; }
+    #send:disabled { opacity: 0.5; cursor: not-allowed; }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <div id="header">🤖 Aria</div>
+    <div id="messages">
+      <div class="msg assistant">Hi! I'm Aria. How can I help you today?</div>
+    </div>
+    <div id="input-area">
+      <input id="input" type="text" placeholder="Type a message..." />
+      <button id="send">➤</button>
+    </div>
+  </div>
+
+  <script>
+    const messagesEl = document.getElementById("messages");
+    const input = document.getElementById("input");
+    const sendBtn = document.getElementById("send");
+    let history = [];
+
+    function addMessage(role, text) {
+      const div = document.createElement("div");
+      div.className = `msg ${role}`;
+      div.textContent = text;
+      messagesEl.appendChild(div);
+      messagesEl.scrollTop = messagesEl.scrollHeight;
+      return div;
+    }
+
+    async function sendMessage() {
+      const text = input.value.trim();
+      if (!text) return;
+
+      input.value = "";
+      sendBtn.disabled = true;
+      addMessage("user", text);
+      history.push({ role: "user", content: text });
+
+      const responseDiv = addMessage("assistant", "...");
+      let fullText = "";
+
+      const res = await fetch("/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ messages: history }),
+      });
+
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        const chunk = decoder.decode(value);
+        for (const line of chunk.split("\n")) {
+          if (line.startsWith("data: ")) {
+            const data = JSON.parse(line.slice(6));
+            if (data.text) {
+              fullText += data.text;
+              responseDiv.textContent = fullText;
+              messagesEl.scrollTop = messagesEl.scrollHeight;
+            }
+          }
+        }
+      }
+
+      history.push({ role: "assistant", content: fullText });
+      sendBtn.disabled = false;
+      input.focus();
+    }
+
+    sendBtn.addEventListener("click", sendMessage);
+    input.addEventListener("keydown", e => { if (e.key === "Enter") sendMessage(); });
+  </script>
+</body>
+</html>
